@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Security Alert — Downloads</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Subtle red pulsing glow for a scarier feel */
+    @keyframes dangerPulse {
+      0%, 100% { box-shadow: 0 0 18px rgba(220, 38, 38, 0.25); }
+      50% { box-shadow: 0 0 36px rgba(220, 38, 38, 0.65); }
+    }
+    .danger-glow {
+      animation: dangerPulse 1.8s ease-in-out infinite;
+    }
+
+    /* CRT scanlines overlay for a realistic terminal/hacked screen look */
+    .scanlines {
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.22),
+        rgba(0, 0, 0, 0.22) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      pointer-events: none;
+    }
+
+    /* Screen shake animation on Cancel / Warning */
+    @keyframes screenShake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-5px, 2px); }
+      40% { transform: translate(5px, -2px); }
+      60% { transform: translate(-3px, -1px); }
+      80% { transform: translate(3px, 1px); }
+    }
+    .shake {
+      animation: screenShake 0.28s linear;
+    }
+
+    /* Glitch flicker for warning titles */
+    @keyframes glitchText {
+      0%, 92%, 100% { text-shadow: 0 0 8px rgba(220, 38, 38, 0.8); transform: skew(0deg); }
+      94% { text-shadow: -3px 0 #ff0000, 3px 0 #facc15; transform: skew(-6deg); }
+      96% { text-shadow: 3px 0 #ff0000, -3px 0 #ffffff; transform: skew(5deg); }
+    }
+    .glitch {
+      animation: glitchText 2.2s infinite;
+    }
+
+    /* Canvas sits full-screen behind everything */
+    #matrix-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      opacity: 0.28;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="bg-black text-red-100 min-h-screen flex flex-col selection:bg-red-600/40 relative overflow-x-hidden font-sans">
+
+  <!-- Animated Red Binary / Matrix Background -->
+  <canvas id="matrix-canvas"></canvas>
+  <!-- CRT Scanline Overlay -->
+  <div class="scanlines fixed inset-0 z-10"></div>
+
+  <!-- In-page Warning / Danger Popup (opens on load) -->
+  <div id="warning-popup" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/95 backdrop-blur-sm">
+    <div class="w-full max-w-md rounded-2xl bg-black border-2 border-red-600 p-6 sm:p-7 text-center danger-glow">
+      <!-- Yellow Warning Sign -->
+      <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-yellow-500/15 border border-yellow-500/70 flex items-center justify-center text-yellow-400 animate-pulse">
+        <svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
+        </svg>
+      </div>
+      <h2 class="text-xl sm:text-2xl font-black text-red-500 tracking-wider uppercase mb-2 glitch">
+        Warning: Danger Detected
+      </h2>
+      <p class="text-sm text-red-200/85 leading-relaxed mb-6">
+        Suspicious activity detected on this device. Click <strong class="text-white">Troubleshoot</strong> to scan and resolve the issue.
+      </p>
+      <button id="troubleshoot-btn" class="w-full py-3 px-4 rounded-xl bg-red-600 hover:bg-red-500 active:scale-[0.98] text-white text-sm font-bold tracking-wide uppercase transition cursor-pointer shadow-lg shadow-red-900/50">
+        Troubleshoot
+      </button>
+    </div>
+  </div>
+
+  <!-- Fake Browser Top Bar / Header -->
+  <header class="sticky top-0 z-20 bg-black/90 backdrop-blur border-b border-red-900/80">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-red-950 border border-red-600/80 flex items-center justify-center text-red-400 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold text-red-500 tracking-wide leading-tight truncate glitch">
+            Downloads
+          </h1>
+          <p id="active-summary" class="text-[11px] sm:text-xs text-red-300/75 truncate">
+            Starting transfer...
+          </p>
+        </div>
+      </div>
+
+      <button id="cancel-all-btn" class="px-3.5 py-2 rounded-lg bg-red-950 hover:bg-red-900 border border-red-600 text-red-200 text-xs font-bold uppercase tracking-wider transition cursor-pointer shrink-0">
+        Cancel All
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Download Queue -->
+  <main class="relative z-20 flex-1 max-w-3xl w-full mx-auto px-4 py-6 space-y-4">
+    <div id="downloads-list" class="space-y-3"></div>
+  </main>
+
+  <!-- Prank Reveal Modal -->
+  <div id="reveal-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/95 backdrop-blur-sm">
+    <div class="w-full max-w-md rounded-2xl bg-neutral-950 border border-emerald-500/60 p-6 sm:p-7 text-center shadow-2xl">
+      <div class="w-14 h-14 mx-auto mb-4 rounded-full bg-emerald-500/15 border border-emerald-500/50 flex items-center justify-center text-2xl">
+        😂
+      </div>
+      <h2 class="text-xl sm:text-2xl font-bold text-white mb-2">Gotcha! You got pranked.</h2>
+      <p class="text-sm text-neutral-300 leading-relaxed mb-6">
+        Relax — nothing was actually downloaded and your device is completely safe. This is just a fake browser UI prank.
+      </p>
+      <button id="restart-btn" class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition cursor-pointer">
+        Run Prank Again
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-xl bg-red-950 border border-red-500/80 shadow-2xl shadow-red-950 text-xs sm:text-sm font-semibold text-yellow-300 whitespace-nowrap max-w-[92vw] truncate">
+  </div>
+
+  <script>
+    // --- Animated Red Binary / Matrix Rain Canvas ---
+    (function initMatrix() {
+      const canvas = document.getElementById('matrix-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const chars = '01⚠✖#/$%';
+      const fontSize = 14;
+      let columns = 0;
+      let drops = [];
+
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        columns = Math.floor(canvas.width / fontSize);
+        drops = Array.from({ length: columns }, () => Math.random() * -40);
+      }
+
+      function draw() {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#dc2626';
+        ctx.font = fontSize + 'px monospace';
+
+        for (let i = 0; i < drops.length; i++) {
+          const text = chars[Math.floor(Math.random() * chars.length)];
+          ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+          if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+            drops[i] = 0;
+          }
+          drops[i]++;
+        }
+      }
+
+      window.addEventListener('resize', resize);
+      window.addEventListener('load', () => {
+        resize();
+        setInterval(draw, 45);
+      });
+    })();
+
+    // --- Sound Effect via Web Audio API (no external URLs) ---
+    let audioCtx = null;
+    let continuousOsc = null;
+    let continuousGain = null;
+
+    function playBeep(freq = 220, duration = 0.12) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!audioCtx) audioCtx = new AudioCtx();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function startBeepLoop() {
+      stopBeepLoop();
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!audioCtx) audioCtx = new AudioCtx();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        continuousOsc = audioCtx.createOscillator();
+        continuousGain = audioCtx.createGain();
+        continuousOsc.type = 'sawtooth'; // Harsher, scarier alarm tone
+        continuousOsc.frequency.value = 2800; // Piercing high-pitched frequency
+        continuousGain.gain.setValueAtTime(0.16, audioCtx.currentTime); // Louder volume
+
+        // Subtle eerie pitch wobble for a tense siren/feedback effect
+        const lfo = audioCtx.createOscillator();
+        const lfoGain = audioCtx.createGain();
+        lfo.frequency.value = 6; // 6 Hz rapid wobble
+        lfoGain.gain.value = 180; // +/- 180 Hz shift
+        lfo.connect(lfoGain);
+        lfoGain.connect(continuousOsc.frequency);
+        lfo.start();
+
+        continuousOsc.connect(continuousGain);
+        continuousGain.connect(audioCtx.destination);
+        continuousOsc.start();
+        continuousOsc._lfo = lfo;
+      } catch (e) {}
+    }
+
+    function stopBeepLoop() {
+      if (continuousOsc) {
+        try {
+          if (continuousOsc._lfo) {
+            continuousOsc._lfo.stop();
+            continuousOsc._lfo.disconnect();
+          }
+          continuousOsc.stop();
+          continuousOsc.disconnect();
+        } catch (e) {}
+        continuousOsc = null;
+      }
+      if (continuousGain) {
+        try {
+          continuousGain.disconnect();
+        } catch (e) {}
+        continuousGain = null;
+      }
+    }
+
+    // --- Fake Scary Download Pool ---
+    const FAKE_FILES = [
+      { name: 'system_root_override.exe', domain: 'unknown-node-94.ru', size: '48.2 MB' },
+      { name: 'chrome_passwords_dump.zip', domain: 'sync-mirror-02.net', size: '12.7 MB' },
+      { name: 'webcam_stream_logger.dll', domain: 'cdn-x89.top', size: '6.4 MB' },
+      { name: 'contacts_backup_raw.tar.gz', domain: 'vault-transfer.biz', size: '91.5 MB' },
+      { name: 'keylogger_service_v4.bin', domain: 'relay-77.cc', size: '3.1 MB' },
+      { name: 'disk_encryptor_silent.msi', domain: 'update-node.xyz', size: '114.8 MB' }
+    ];
+
+    const CANCEL_TOASTS = [
+      'Cancel blocked — retrying transfer...',
+      'Permission denied! Spawning backup stream...',
+      'Transfer protected. Cannot cancel.',
+      'Connection reset — re-downloading...'
+    ];
+
+    let downloads = [];
+    let cancelCount = 0;
+    let nextId = 1;
+    let toastTimer = null;
+
+    const listEl = document.getElementById('downloads-list');
+    const summaryEl = document.getElementById('active-summary');
+    const toastEl = document.getElementById('toast');
+    const warningPopup = document.getElementById('warning-popup');
+    const revealModal = document.getElementById('reveal-modal');
+
+    function triggerShake() {
+      document.body.classList.remove('shake');
+      void document.body.offsetWidth;
+      document.body.classList.add('shake');
+    }
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2400);
+    }
+
+    function addDownload(customFile) {
+      const template = customFile || FAKE_FILES[Math.floor(Math.random() * FAKE_FILES.length)];
+      downloads.unshift({
+        id: nextId++,
+        name: template.name,
+        domain: template.domain,
+        size: template.size,
+        progress: Math.floor(Math.random() * 18) + 4,
+        speed: (Math.random() * 9 + 1.5).toFixed(1) + ' MB/s'
+      });
+      renderDownloads();
+    }
+
+    function renderDownloads() {
+      summaryEl.textContent = `${downloads.length} active suspicious transfer${downloads.length === 1 ? '' : 's'}`;
+      listEl.innerHTML = downloads.map(d => `
+        <div class="rounded-xl bg-red-950/90 border border-red-600/80 p-4 shadow-lg shadow-red-950/80">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex items-center gap-3">
+              <div class="w-10 h-10 rounded-lg bg-red-900/70 border border-red-500/60 flex items-center justify-center text-red-300 shrink-0 font-bold text-xs">
+                ERR
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-white truncate">${d.name}</p>
+                <p class="text-xs text-red-300/80 truncate">${d.domain} • ${d.size} • ${d.speed}</p>
+              </div>
+            </div>
+            <button
+              onclick="handleCancel(${d.id})"
+              class="px-3 py-1.5 rounded-lg bg-black/70 hover:bg-red-800 border border-red-500 text-red-200 text-xs font-semibold transition cursor-pointer shrink-0">
+              Cancel
+            </button>
+          </div>
+          <div class="mt-3 w-full h-2 rounded-full bg-black/80 overflow-hidden border border-red-800/70">
+            <div class="h-full bg-red-500 transition-all duration-300" style="width: ${d.progress}%"></div>
+          </div>
+          <div class="mt-1.5 flex items-center justify-between text-[11px] text-red-300/80">
+            <span>Downloading...</span>
+            <span>${d.progress}%</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.handleCancel = function(id) {
+      cancelCount++;
+      playBeep(180, 0.14);
+      triggerShake();
+      showToast(CANCEL_TOASTS[cancelCount % CANCEL_TOASTS.length]);
+      addDownload();
+
+      if (cancelCount >= 5) {
+        setTimeout(() => {
+          stopBeepLoop();
+          revealModal.classList.remove('hidden');
+        }, 600);
+      }
+    };
+
+    document.getElementById('troubleshoot-btn').addEventListener('click', () => {
+      startBeepLoop();
+      triggerShake();
+      warningPopup.classList.add('hidden');
+      downloads = [];
+      cancelCount = 0;
+      addDownload({ name: 'you are an idiot', domain: 'system-alert.local', size: '666 KB' });
+    });
+
+    document.getElementById('cancel-all-btn').addEventListener('click', () => {
+      cancelCount++;
+      playBeep(150, 0.2);
+      triggerShake();
+      showToast('Cancel All failed! Spawning extra downloads...');
+      addDownload();
+      addDownload();
+
+      if (cancelCount >= 5) {
+        setTimeout(() => {
+          stopBeepLoop();
+          revealModal.classList.remove('hidden');
+        }, 600);
+      }
+    });
+
+    document.getElementById('restart-btn').addEventListener('click', () => {
+      stopBeepLoop();
+      revealModal.classList.add('hidden');
+      warningPopup.classList.remove('hidden');
+      downloads = [];
+      cancelCount = 0;
+      renderDownloads();
+    });
+
+    // Live progress bar updater
+    setInterval(() => {
+      if (!downloads.length) return;
+      downloads.forEach(d => {
+        d.progress = Math.min(99, d.progress + Math.floor(Math.random() * 4) + 1);
+      });
+      renderDownloads();
+    }, 900);
+  </script>
+</body>
+</html>
